@@ -1,204 +1,90 @@
-# Proyecto Eléctrico — Sistema de análisis y predicción de series de tiempo
-Erick Vargas Monge C08215
+# Proyecto 2 — IE0435: Agente para predicción de series de tiempo eléctricas
 
-Este proyecto implementa un **agente de inteligencia artificial basado en modelos de lenguaje (LLM)** capaz de:
+Agente de inteligencia artificial (LLM local con Ollama) para el análisis y la predicción
+de la demanda eléctrica nacional de Costa Rica (datos CENCE). El agente interpreta consultas
+en lenguaje natural y decide qué herramienta usar para responder: ejecutar código, graficar,
+predecir o **exportar resultados a Excel con gráficos**.
 
-- Analizar series de tiempo de consumo eléctrico nacional  
-- Generar gráficos y estadísticas  
-- Ejecutar código Python bajo demanda  
-- Realizar predicciones (1–3 días) usando regresores especializados (Prophet y ARIMA)  
-- Funcionar completamente en local, sin GPU, sin API keys y sin conexión a la nube  
+> **Base del proyecto.** Este trabajo extiende la versión desarrollada por
+> **Erick Vargas Monge (C08215)** en el Proyecto Eléctrico
+> (https://github.com/ErickVM7/Proyecto-Electrico). Todo el crédito de la arquitectura
+> base del agente (patrón de *tool-calling*, herramientas `load_csv`, `code_exec`,
+> `plot_data`, `predict_data`, `final_answer`) corresponde a ese trabajo previo. Se usa como base para el proyecto 2 de mi curso de IA.
 
-El sistema se desarrolló siguiendo el enfoque de agentes descrito por **Mauro Di Pietro** y aplicando el enunciado del **Proyecto Eléctrico II-2025** del profesor Marvin Coto.  
-Este enfoque permite que un modelo de lenguaje no solo responda preguntas, sino que ejecute herramientas especializadas y realice cálculos reales sobre un dataset cargado en memoria.
+## Aporte de esta versión (Proyecto 2)
 
----
+Se incorporaron **dos herramientas nuevas** de las propuestas en el enunciado del curso:
 
-## Objetivo General
+| Herramienta | Función | Opción del enunciado |
+|-------------|---------|----------------------|
+| `export_excel` | Exporta datos e (históricos + predicción) a un `.xlsx` con **gráficos nativos de Excel** | Herramienta de visualización de datos y predicciones |
+| `stats_excel` | Calcula valores estadísticos (media, desviación, cuartiles, asimetría, curtosis, etc.) y los exporta a Excel con **fórmulas dinámicas**, gráfico de medias e histograma | Herramienta para obtener valores estadísticos |
 
-Construir un sistema automático que analice y prediga series de tiempo de consumo energético nacional utilizando modelos locales y herramientas de código abierto.
+Ambas se integran al agente siguiendo el mismo patrón de las herramientas existentes y
+quedan disponibles para que el LLM las invoque automáticamente.
 
----
+## Estructura
 
-## ¿Cómo funciona el agente?
-
-El agente combina un modelo de lenguaje local (por ejemplo, `qwen2.5:7b`) con un conjunto de herramientas en Python:
-
-| Herramienta | Función |
-|------------|---------|
-| **`code_exec`** | Ejecuta código Python sobre el dataframe cargado |
-| **`plot_data`** | Genera gráficos (tendencias, días específicos, comparaciones) |
-| **`predict_data`** | Produce predicciones usando Prophet o ARIMA |
-| **`final_answer`** | Devuelve respuestas explicativas en lenguaje natural |
-
-**Flujo de trabajo del agente**  
-1. El usuario realiza una consulta en lenguaje natural.  
-2. El LLM decide qué herramienta debe usarse.  
-3. La herramienta se ejecuta (cálculo, gráfico, predicción).  
-4. El resultado vuelve al LLM.  
-5. El agente continúa hasta entregar una respuesta final.  
-
-
-## Estructura del Proyecto
-
-```plaintext
-Proyecto-Electrico/
-│
-├── main.py                     # Agente principal
-├── main2.py                    # Variante enfocada en datos del ICE
-├── system_Mauro.py             # Adaptación del sistema original de Mauro Di Pietro
-│
-├── obtencion_Datos.py          # Descarga y limpieza de datos
-├── revisión_Datos.py           # Validación del dataset
-├── env_prueba.py               # Verificación del entorno virtual
-│
-├── datos_limpios.csv           # Dataset listo para análisis
-│
-├── predicciones/
-│   ├── Pruebas/
-│   │   ├── DatosReales/        # Datos reales para evaluación
-│   │   ├── Pred_ARIMA_*.csv    # Predicciones ARIMA
-│   │   ├── Pred_Prophet_*.csv  # Predicciones Prophet
-│   │   └── ErrorPredic.py      # Cálculo de MAE, RMSE, MAPE
-│
-├── archivos/
-│   ├── datos_cence.csv
-│   └── ProyectoElectrico_PrediccionEnTiempoReal.pdf
-│
+```
+.
+├── main.py              # Agente principal (bucle + herramientas base)
+├── excel_tools.py       # Archivo nuevo con herramientas export_excel y stats_excel
+├── datos_limpios.csv    # Datos CENCE a 15 min (fechaHora, MW, MW_P)
+├── obtencion_Datos.py   # Descarga de datos desde la API de CENCE
 ├── requirements.txt
-├── README.md
-└── .venv/
-
+├── results/             # Salidas .xlsx generadas por el agente
+└── README.md
 ```
 
 ## Requisitos
 
-- **Python 3.11+**
-- **Ollama** instalado   https://ollama.com/download
-- Paquetes listados en `requirements.txt`
-
-
+- Python 3.11+
+- [Ollama](https://ollama.com/download) instalado
+- Paquetes de `requirements.txt` (incluye `openpyxl` para las salidas a Excel)
 
 ## Instalación
 
-### 1️ Clonar el repositorio
-
 ```bash
-git clone https://github.com/ErickVM7/Proyecto-Electrico
-cd Proyecto-Electrico
-```
-## Documentación e instrucciones del proyecto
-
-El enunciado del proyecto y sus objetivos están disponibles en el pdf:
-
-[ProyectoElectrico_PrediccionEnTiempoReal.pdf]
-
-## Instrucciones para ejecución local
-
-Para la realización del proyecto se trabajó en Visual Studio Code bajo un entorno virtual.
-
-
-## Clonar el repositorio
-
-Para comenzar, es necesario "clonar" el repositorio con sus archivos localmente. Para esto:
-
-- Asegurarse de que Git está instalado. Es posible probar con `$ git --version`.
-- Ubicarse en el directorio donde estará ubicado el proyecto, con `$ cd`.
-- Clonar el proyecto con `$ git clone https://github.com/ErickVM7/Proyecto-Electrico`.
-- Moverse al directorio del proyecto con `$ cd Proyecto-Electrico`.
-- Si no fue hecho antes, configurar las credenciales de Git en el sistema local, con `$ git config --global user.name "Nombre Apellido"` y `$ git config --global user.email "your-email@example.com"`, de modo que quede vinculado con la cuenta de GitHub.
-
-## Descargar e instalar Ollama
-
-Seguir los pasos de descarga e instalación de Ollama desde su página según su sistema operativo. 
-https://ollama.com/download
-
-## Crear un ambiente virtual de Python
-
-En una terminal, en el directorio raíz del repositorio, utilizar:
-
-```bash
+git clone git@github.com:sheyk99/Proyecto2-IE0435.git
+cd Proyecto2-IE0435
 python3 -m venv env
-```
-
-donde `env` es el nombre del ambiente. Esto crea una carpeta con ese nombre.
-
-Para activar el ambiente virtual, utilizar:
-
-En Linux/macOS:
-```bash
-source env/bin/activate
-```
-
-donde `env/bin/activate` es el `PATH`. El *prompt* de la terminal cambiará para algo similar a:
-
-```bash
-base env ~/.../pipeline $
-```
-En Windows (CMD):
-```cmd
-.\env\Scripts\Activate.bat
-```
-
-En Windows (PowerShell):
-```powershell
-.\env\Scripts\Activate.ps1
-```
-
-Nota: si aparece un error sobre ejecución de scripts o permisos, ejecuta: 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-
-En este ambiente virtual no hay paquetes de Python instalados. Es posible verificar esto con `pip list`, que devolverá algo como:
-
-```bash
-Package    Version
----------- -------
-pip        24.0
-setuptools 65.5.0
-```
-
-## Instalar los paquetes necesarios para ejecutar el proyecto
-
-Con el ambiente virtual activado, instalar los paquetes indicados en el archivo `requirements.txt`, con:
-
-```bash
+source env/bin/activate        # Windows: .\env\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-Para verificar la instalación, es posible usar nuevamente `pip list`, que ahora mostrará una buena cantidad de nuevos paquetes y sus dependencias. Además, se puede ejecutar el archivo `env_prueba.py` para verificar que se haya instalado correctamente el entorno virtual.
+## Uso
 
-## Sistema base propuesto por Mauro Di Pietro
+```bash
+python main.py
+```
 
-El artículo de Mauro Di Pietro muestra cómo construir desde cero un agente de inteligencia artificial capaz de procesar series temporales y dataframes grandes, utilizando únicamente Python y la librería Ollama para ejecutar modelos de lenguaje en local, sin depender de GPU en la nube ni de claves de API. La diferencia entre modelo y agente radica en que, el modelo interpreta los datos como texto mientras que un agente está diseñado para planificar acciones y activar herramientas para procesar datos. Por ejemplo, si tenemos una tabla convertida en cadena de caracteres, el modelo puede identificar patrones, columnas o tendencias, pero no calcula con precisión porque no ejecuta código.
+El agente abre un chat interactivo. Primero se cargan los datos y luego se le puede pedir
+cualquier análisis en lenguaje natural. Ejemplos:
 
-En el sistema base diseñado en el árticulo, se apoya en tres funciones principales:
+```
+> carga el archivo datos_limpios.csv
+> exporta los datos de setiembre a Excel con gráfica
+> dame las estadísticas de MW y MW_P en Excel
+> predice los próximos 3 días con prophet para MW y expórtalo a Excel
+```
 
-- code_exec → ejecuta código Python sobre el dataset ya cargado.
-- search_web → realiza búsquedas rápidas (DuckDuckGo News).
-- final_answer → entrega una respuesta en lenguaje natural al usuario.
+Los archivos `.xlsx` se generan en la carpeta `results/`.
 
-El dataset inicial se genera al inicio como ejemplo y se mantiene en memoria. Esto permite que el agente lo consulte o lo transforme durante la sesión. Otra función importante es el `prompt inicial`, ya que es el punto de partida que define el comportamiento del agente. Este establece un marco de trabajo: primero se le asigna un rol específico, indicándole que debe actuar como analista de datos y responder a tareas relacionadas con series temporales o grandes tablas. Luego, se le enumeran las herramientas disponibles, explicando qué puede hacer con cada una de ellas, por ejemplo ejecutar código en Python o devolver un resultado en lenguaje natural. Además, se proporciona un contexto mínimo del dataset, mostrando algunas filas de la tabla para que el modelo reconozca la estructura de las columnas y los tipos de datos, y se le recuerda explícitamente que el dataset ya existe en memoria para evitar que intente recrearlo en cada paso. Finalmente, se incluyen instrucciones prácticas sobre cómo deben presentarse los resultados, como usar siempre la función print() al ejecutar código. De esta manera, el prompt inicial funciona como una guía que establece las reglas de interacción entre el usuario y el agente.
+## Herramientas nuevas — detalle
 
-El artículo concluye que este enfoque democratiza el análisis de datos: cualquier persona podría interactuar con tablas y series temporales mediante lenguaje natural, mientras el agente se encarga de traducir esas peticiones en código, ejecutar operaciones y devolver resultados interpretables.
+**`export_excel(columns, start_date, end_date, resample, include_forecast)`**
+Vuelca la serie a una hoja *Datos* con un gráfico de líneas nativo. Como los datos son a
+15 min (~35 000 filas), por defecto agrega a resolución horaria (`resample="H"`; también
+`"D"` o `"15min"`) para que el gráfico sea legible. Si existe una predicción previa
+(`predict_data`), agrega una hoja *Prediccion* con su propio gráfico.
 
-### Flujo de uso
+**`stats_excel(columns, bins)`**
+Calcula N, media, desviación estándar, mínimo, Q1, mediana, Q3, máximo, asimetría, curtosis
+y coeficiente de variación mediante **fórmulas de Excel** que referencian una hoja oculta con
+los datos crudos (la tabla se recalcula sola si cambian los datos). Incluye un gráfico de
+barras de medias y un histograma de distribución.
 
-1.  Iniciar el script
-    El sistema carga el modelo, genera un dataset de ejemplo y abre un
-    loop interactivo.
-    
-2.  Interactuar con el agente
+## Autoría
 
-    -   El usuario hace preguntas o solicitudes (ej: “calcula promedio”).
-    -   El modelo decide si responde en texto (final_answer), ejecuta
-        código (code_exec) o busca información (search_web).
-
-3.  Recepción de resultados
-
-    -   Si se usa final_answer: devuelve texto.
-    -   Si se usa code_exec: ejecuta Python y devuelve la salida de este código
-    -   Si se usa search_web: devuelve un resumen de noticias
-        relevantes.
+- Versión base del agente: Erick Vargas Monge (C08215).
+- Extensión Proyecto 2 (IE0435, I-2026): Sheyla Miller Segura C34919
