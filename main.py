@@ -23,6 +23,8 @@ from prophet import Prophet
 import ollama
 import subprocess
 
+import excel_tools   # herramientas de salida a Excel (visualizacion y estadisticas
+
 llm = "qwen2.5:7b"  # Modelo (se puede cambiar por llama, mistral, qwen, etc.) mistral:7b llama3.2:3b  qwen2.5:14b qwen3:8b
 subprocess.run(["ollama", "pull", llm], check=False) #se hace el pull del modelo si no está descargado
 
@@ -50,6 +52,7 @@ def load_csv(path: str) -> str:
         dtf.set_index(datetime_col, inplace=True)
 
         print(dtf.head()) # Mostrar las primeras filas del DataFrame cargado
+        excel_tools.dtf = dtf  # compartir el DataFrame con las herramientas de Excel
         return f"Archivo {path} cargado correctamente con {dtf.shape[0]} filas. Índice temporal: {datetime_col}. Columnas: {list(dtf.columns)}"
     except Exception as e:
         return f"Error al cargar el archivo: {e}"
@@ -356,8 +359,9 @@ def predict_data(model="prophet", column=None, horizon=7):
 
             # Devolver últimos valores predichos
             tail = forecast[["ds", "yhat"]].tail(horizon)
+            excel_tools.last_forecast = tail  # guardar para export_excel
             return f"Predicción con Prophet completada. Últimos valores:\n{tail.to_string(index=False)}"
-
+        
         elif model.lower() == "arima":
             df.set_index("ds", inplace=True)
             model_fit = ARIMA(df["y"], order=(2, 1, 2)).fit()
@@ -380,6 +384,7 @@ def predict_data(model="prophet", column=None, horizon=7):
                 "ds": pd.date_range(df.index[-1], periods=horizon+1, freq="D")[1:],
                 "yhat": forecast
             })
+            excel_tools.last_forecast = forecast_df  # guardar para export_excel
             return f"Predicción con ARIMA completada. Últimos valores:\n{forecast_df.to_string(index=False)}"
 
         else:
@@ -423,13 +428,16 @@ tool_predict_data = {
 # Diccionario de herramientas
 # El LLM solo ve las herramientas en este diccionario
 # =============================
+
+# Se agregan tools para exportar a Excel y generar estadísticas en Excel
 dic_tools = {
     "load_csv": load_csv,
     "final_answer": final_answer,
     "code_exec": code_exec,
     "plot_data": plot_data,
-    "predict_data": predict_data 
-    
+    "predict_data": predict_data,
+    "export_excel": excel_tools.export_excel,
+    "stats_excel": excel_tools.stats_excel
 }
 
 # =============================
@@ -535,7 +543,8 @@ def run_agent(llm, messages, available_tools):
             res, tool_used, inputs_used = dic_res["res"], dic_res["tool_used"], dic_res["inputs_used"]
 
           
-            if tool_used in ("code_exec", "plot_data"):
+            # Validar si el modelo intentó responder sin usar herramientas de cálculo
+            if tool_used in ("code_exec", "plot_data", "export_excel", "stats_excel"):
                 used_compute = True
 
             user_query = messages[-1]["content"].lower()
@@ -603,6 +612,13 @@ Reglas para predicciones:
 - Nunca inventes valores de predicción; deben provenir de la ejecución real.
 - Después de predecir, usa final_answer para explicar el resultado.
 
+# Nuevo prompt para el LLM:
+
+Reglas para exportar a Excel:
+- Usa export_excel cuando el usuario pida exportar o guardar datos o predicciones a Excel, o pida gráficas en Excel.
+- Usa stats_excel cuando el usuario pida estadísticas, resumen numérico o valores estadísticos en Excel.
+- Estas herramientas generan el archivo .xlsx directamente; luego usa final_answer para indicar la ruta del archivo generado.
+
 Reglas para final_answer:
 - Usa final_answer solo para texto descriptivo o interpretaciones.
 - No inventes valores calculados; todos deben provenir de code_exec, plot_data o predict_data.
@@ -619,6 +635,9 @@ Ejemplos:
 - Usuario: "Haz un gráfico del día 2024-09-06" → {"name":"plot_data","arguments":{"columns":["MW"],"start_date":"2024-09-06","end_date":"2024-09-06","title":"MW en 2024-09-06"}}
 - Usuario: "¿Qué tan correlacionadas están MW y MW_P?" → {"name":"code_exec","arguments":{"code":"print(dtf[\"MW\"].corr(dtf[\"MW_P\"]))"}} 
 - Usuario: "Haz una predicción de los próximos 7 días con Prophet para MW" → {"name":"predict_data","arguments":{"model":"prophet","column":"MW","horizon":7}}
+
+- Usuario: "Exporta los datos de setiembre a Excel con gráfica" → {"name":"export_excel","arguments":{"start_date":"2024-09-01","end_date":"2024-09-30","resample":"H"}}
+- Usuario: "Dame las estadísticas en Excel" → {"name":"stats_excel","arguments":{"columns":["MW","MW_P"]}}
 '''
 
 
@@ -634,13 +653,19 @@ while True:
     if q.lower() == "quit":
         break
     messages.append({"role": "user", "content": q})
+    
+
+    # Registrar las tools disponibles para que el LLM pueda decidir cuál usar. Incluyendo la nueva de export_excel y stats_excel
     available_tools = {
         "load_csv": tool_load_csv,
         "final_answer": tool_final_answer,
         "code_exec": tool_code_exec,
         "plot_data": tool_plot_data,
-        "predict_data": tool_predict_data
+        "predict_data": tool_predict_data,
+        "export_excel": excel_tools.tool_export_excel,
+        "stats_excel": excel_tools.tool_stats_excel
     }
+
     res = run_agent(llm, messages, available_tools)
     print("👽 >", res)
     messages.append({"role": "assistant", "content": res})
