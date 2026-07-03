@@ -9,7 +9,5 @@ ollama
 langchain-community
 duckduckgo-search
 ddgs
-DDGS
 requests
-datetime
-pandasai
+openpyxl
